@@ -1,4 +1,6 @@
 """Dịch vụ AI hỗ trợ truy vấn Database, sinh SQL Oracle và quản lý Schema Supabase."""
+import tomllib
+from pathlib import Path
 import streamlit as st
 from openai import OpenAI
 
@@ -31,34 +33,58 @@ DEFAULT_PROVIDERS = {
 }
 
 
+def _get_secret_val(key):
+    """Lấy secret từ st.secrets hoặc đọc trực tiếp từ file .streamlit/secrets.toml nếu Streamlit chưa reload."""
+    # 1. Thử lấy từ st.secrets
+    try:
+        val = st.secrets.get(key)
+        if val:
+            return str(val).strip()
+    except Exception:
+        pass
+
+    # 2. Đọc trực tiếp từ file secrets.toml (tránh lỗi cache khi Streamlit đang chạy)
+    secrets_path = Path(".streamlit/secrets.toml")
+    if secrets_path.exists():
+        try:
+            with open(secrets_path, "rb") as f:
+                data = tomllib.load(f)
+                val = data.get(key)
+                if val:
+                    return str(val).strip()
+        except Exception:
+            pass
+    return ""
+
+
 def get_ai_config():
-    """Lấy cấu hình AI từ secrets hoặc session_state."""
+    """Lấy cấu hình AI từ st.secrets, secrets.toml hoặc session_state."""
     provider = (
         st.session_state.get("ai_provider")
-        or st.secrets.get("AI_PROVIDER")
+        or _get_secret_val("AI_PROVIDER")
         or "DeepSeek"
     )
     preset = DEFAULT_PROVIDERS.get(provider, DEFAULT_PROVIDERS["DeepSeek"])
 
     api_key = (
         st.session_state.get("ai_api_key")
-        or st.secrets.get("AI_API_KEY")
-        or st.secrets.get("OPENAI_API_KEY")
-        or st.secrets.get("DEEPSEEK_API_KEY")
-        or st.secrets.get("GROQ_API_KEY")
+        or _get_secret_val("AI_API_KEY")
+        or _get_secret_val("OPENAI_API_KEY")
+        or _get_secret_val("DEEPSEEK_API_KEY")
+        or _get_secret_val("GROQ_API_KEY")
         or ""
     )
 
     base_url = (
         st.session_state.get("ai_base_url")
-        or st.secrets.get("AI_BASE_URL")
+        or _get_secret_val("AI_BASE_URL")
         or preset.get("base_url")
         or ""
     )
 
     model = (
         st.session_state.get("ai_model")
-        or st.secrets.get("AI_MODEL")
+        or _get_secret_val("AI_MODEL")
         or preset.get("default_model")
         or "deepseek-chat"
     )

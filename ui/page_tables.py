@@ -13,17 +13,39 @@ def render(client):
     tables = tables_repo.get_tables(client)
     existing_groups = sorted({t.get("group_name") for t in tables if t.get("group_name")})
 
+    # Lấy ID lớn nhất hiện tại của tables_meta và ID gợi ý tiếp theo
+    max_table_id = tables_repo.get_max_table_id(client)
+    next_table_id = (max_table_id or 0) + 1
+
     # =========================================================================
     # KHỐI 1: THÊM BẢNG MỚI (HỖ TRỢ DÁN SQL, FORM & NHẬP NHIỀU CỘT)
     # =========================================================================
     with st.expander("➕ Nhập bảng mới (Dán câu lệnh SQL hoặc nhập Form & nhiều cột)", expanded=not bool(tables)):
+        col_m1, col_m2 = st.columns(2)
+        with col_m1:
+            st.metric(
+                label="📊 ID bảng lớn nhất hiện tại (Max ID)",
+                value=max_table_id,
+                help="ID lớn nhất hiện có trong bảng tables_meta trên Database",
+            )
+        with col_m2:
+            st.metric(
+                label="💡 Gợi ý ID bảng tiếp theo (Next ID)",
+                value=next_table_id,
+                delta="+1",
+                help=f"Giá trị table_id dự kiến khi viết câu lệnh INSERT vào columns_meta ({next_table_id})",
+            )
+
         tab_sql, tab_form = st.tabs(["⚡ Dán câu lệnh SQL INSERT", "📝 Nhập theo Form & Nhiều cột"])
 
         # ---------------------------------------------------------------------
         # TAB 1: DÁN CÂU LỆNH SQL INSERT (TRỰC TIẾP NHƯ TRONG YÊU CẦU)
         # ---------------------------------------------------------------------
         with tab_sql:
-            st.caption("Dán trực tiếp câu lệnh `INSERT INTO tables_meta...` và `INSERT INTO columns_meta...`. Hệ thống sẽ tự động bóc tách thông tin bảng và các cột.")
+            st.caption(
+                f"Dán trực tiếp câu lệnh `INSERT INTO tables_meta...` và `INSERT INTO columns_meta...`. "
+                f"Hệ thống sẽ tự động bóc tách thông tin bảng và các cột. (Max ID hiện tại: **`{max_table_id}`**, gợi ý: `table_id = {next_table_id}`)."
+            )
             default_placeholder = (
                 "INSERT INTO tables_meta (\n"
                 "    table_name, alias, description, schema_name, db_link, description_vi, search_keywords\n"
@@ -32,11 +54,11 @@ def render(client):
                 "    'Bảng lưu thông tin đóng gói carton', 'Carton, đóng gói, pack, G_PACK_CARTON'\n"
                 ");\n\n"
                 "INSERT INTO columns_meta (table_id, column_name, data_type, is_primary_key, is_lookup_column, description) VALUES\n"
-                "(54, 'PRODUCT', 'VARCHAR', FALSE, FALSE, 'Tên sản phẩm'),\n"
-                "(54, 'SN', 'VARCHAR', FALSE, TRUE, 'Số serial number của máy'),\n"
-                "(54, 'TEST_STATION_NAME', 'VARCHAR', FALSE, TRUE, 'Tên trạm test'),\n"
-                "(54, 'STATION_ID', 'VARCHAR', FALSE, TRUE, 'ID trạm test'),\n"
-                "(54, 'SW_VERSION', 'VARCHAR', FALSE, FALSE, 'Phiên bản phần mềm');"
+                f"({next_table_id}, 'PRODUCT', 'VARCHAR', FALSE, FALSE, 'Tên sản phẩm'),\n"
+                f"({next_table_id}, 'SN', 'VARCHAR', FALSE, TRUE, 'Số serial number của máy'),\n"
+                f"({next_table_id}, 'TEST_STATION_NAME', 'VARCHAR', FALSE, TRUE, 'Tên trạm test'),\n"
+                f"({next_table_id}, 'STATION_ID', 'VARCHAR', FALSE, TRUE, 'ID trạm test'),\n"
+                f"({next_table_id}, 'SW_VERSION', 'VARCHAR', FALSE, FALSE, 'Phiên bản phần mềm');"
             )
             sql_text = st.text_area("Dán script SQL INSERT vào đây:", height=220, placeholder=default_placeholder, key="sql_insert_input")
 
@@ -87,7 +109,7 @@ def render(client):
         # TAB 2: NHẬP THEO FORM VÀ NHẬP NHIỀU CỘT (CSV / EXCEL / TEXT / EDITOR)
         # ---------------------------------------------------------------------
         with tab_form:
-            st.markdown("##### 1. Thông tin bảng")
+            st.markdown(f"##### 1. Thông tin bảng (Dự kiến ID tiếp theo: `{next_table_id}`)")
             fc1, fc2, fc3 = st.columns([2, 1, 1])
             form_tbl_name = fc1.text_input("Tên bảng Oracle *", placeholder="Ví dụ: G_PACK_CARTON", key="form_tbl_name").upper().strip()
             form_schema = fc2.text_input("Schema", placeholder="Ví dụ: SAJET", key="form_schema").strip()
@@ -125,7 +147,7 @@ def render(client):
                 st.caption(
                     "Hỗ trợ: **CSV** (`PRODUCT, VARCHAR, false, false, Tên sản phẩm`) "
                     "hoặc **Copy từ Excel** (tab) "
-                    "hoặc **SQL VALUES** (`(54, 'PRODUCT', 'VARCHAR', FALSE, FALSE, 'Tên sản phẩm'), ...`)"
+                    f"hoặc **SQL VALUES** (`({next_table_id}, 'PRODUCT', 'VARCHAR', FALSE, FALSE, 'Tên sản phẩm'), ...`)"
                 )
                 text_cols = st.text_area(
                     "Dán danh sách cột vào đây:",
@@ -250,6 +272,7 @@ def render(client):
 
     # Hiển thị thông tin bảng đang chọn
     st.caption(
+        f"**ID bảng:** `{selected['id']}` · "
         f"**Tên bảng:** `{selected['table_name']}` · "
         f"**Nhóm:** {selected.get('group_name') or 'Chưa phân nhóm'} · "
         f"**Schema:** {selected.get('schema_name') or 'Mặc định'} · "
@@ -275,7 +298,7 @@ def render(client):
                 placeholder=(
                     "COLUMN_NAME_1, VARCHAR2, FALSE, FALSE, Mô tả cột 1\n"
                     "COLUMN_NAME_2, NUMBER, TRUE, FALSE, Khóa chính\n"
-                    "(54, 'COLUMN_NAME_3', 'VARCHAR', FALSE, TRUE, 'Mô tả cột 3')"
+                    f"({selected['id']}, 'COLUMN_NAME_3', 'VARCHAR', FALSE, TRUE, 'Mô tả cột 3')"
                 ),
                 key=f"batch_text_{selected['id']}",
             )

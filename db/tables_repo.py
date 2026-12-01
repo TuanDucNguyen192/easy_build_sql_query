@@ -6,6 +6,25 @@ def get_tables(client):
     return client.table("tables_meta").select("*").order("table_name").execute().data or []
 
 
+def get_max_table_id(client):
+    """Lấy ID lớn nhất hiện tại của bảng tables_meta."""
+    try:
+        res = client.table("tables_meta").select("id").order("id", desc=True).limit(1).execute()
+        if res.data and len(res.data) > 0:
+            val = res.data[0].get("id")
+            if val is not None:
+                return int(val)
+    except Exception:
+        pass
+    # Dự phòng: tìm max từ danh sách bảng đã nạp
+    try:
+        tables = get_tables(client)
+        return max([int(t.get("id")) for t in tables if str(t.get("id", "")).isdigit()], default=0)
+    except Exception:
+        return 0
+
+
+
 def get_columns(client, table_id=None):
     query = client.table("columns_meta").select("*").order("column_name")
     if table_id is not None:
