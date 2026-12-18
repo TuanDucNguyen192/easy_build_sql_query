@@ -43,8 +43,13 @@ def quote(value):
 
 
 def value_sql(value, data_type):
-    if str(data_type).upper().startswith("DATE"):
-        return f"TO_DATE({quote(value)}, 'YYYY-MM-DD')"
+    if str(data_type).upper().startswith(("DATE", "TIMESTAMP")):
+        val_str = str(value).strip()
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}(:\d{2})?", val_str):
+            if len(val_str) == 16:
+                val_str += ":00"
+            return f"TO_DATE({quote(val_str)}, 'YYYY-MM-DD HH24:MI:SS')"
+        return f"TO_DATE({quote(val_str)}, 'YYYY-MM-DD')"
     if str(data_type).upper().startswith(("NUMBER", "INTEGER", "DECIMAL", "FLOAT")):
         return str(value)
     return quote(value)
@@ -56,6 +61,8 @@ def condition_sql(c):
         return f"{col} {op}"
     if op == "BETWEEN":
         return f"{col} BETWEEN {value_sql(c.get('value', ''), data_type)} AND {value_sql(c.get('value2', ''), data_type)}"
+    if op == "RANGE_INCLUSIVE":
+        return f"{col} >= {value_sql(c.get('value', ''), data_type)} AND {col} <= {value_sql(c.get('value2', ''), data_type)}"
     if op == "RANGE_EXCLUSIVE_END":
         return f"{col} >= {c.get('value')} AND {col} < {c.get('value2')}"
     if op == "IN":

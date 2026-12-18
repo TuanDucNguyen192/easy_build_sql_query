@@ -1,3 +1,5 @@
+import calendar
+from datetime import date, time, timedelta
 import streamlit as st
 import streamlit.components.v1 as components
 try:
@@ -56,21 +58,42 @@ def _value_input(key, col, operator, lookups, client):
 def _time_condition(all_columns):
     date_columns = [x for x in all_columns if x[1].get("data_type", "").upper().startswith(("DATE", "TIMESTAMP"))]
     if not st.checkbox("Thêm điều kiện thời gian", key="use_time_filter"):
-        return None
+        return []
     if not date_columns:
         st.warning("Không có cột DATE/TIMESTAMP để lọc thời gian.")
-        return None
+        return []
     choice = st.selectbox("Cột thời gian", date_columns, format_func=lambda x: x[0], key="time_column")
     preset = st.selectbox("Khoảng thời gian", ["Hôm nay", "Hôm qua", "7 ngày gần nhất", "30 ngày gần nhất", "Tháng này", "Tháng trước", "Tùy chọn"], key="time_preset")
     if preset == "Tùy chọn":
-        return {"ref": choice[0], "op": "BETWEEN", "value": str(st.date_input("Từ ngày", key="time_start")), "value2": str(st.date_input("Đến ngày", key="time_end")), "data_type": choice[1].get("data_type")}
-    expressions = {
-        "Hôm nay": ("TRUNC(SYSDATE)", "TRUNC(SYSDATE) + 1"), "Hôm qua": ("TRUNC(SYSDATE) - 1", "TRUNC(SYSDATE)"),
-        "7 ngày gần nhất": ("TRUNC(SYSDATE) - 6", "TRUNC(SYSDATE) + 1"), "30 ngày gần nhất": ("TRUNC(SYSDATE) - 29", "TRUNC(SYSDATE) + 1"),
-        "Tháng này": ("TRUNC(SYSDATE, 'MM')", "ADD_MONTHS(TRUNC(SYSDATE, 'MM'), 1)"), "Tháng trước": ("ADD_MONTHS(TRUNC(SYSDATE, 'MM'), -1)", "TRUNC(SYSDATE, 'MM')"),
-    }
-    start, end = expressions[preset]
-    return {"ref": choice[0], "op": "RANGE_EXCLUSIVE_END", "value": start, "value2": end, "data_type": choice[1].get("data_type")}
+        c1, c2 = st.columns(2)
+        start_date = c1.date_input("Từ ngày", key="time_start")
+        start_time = c2.time_input("Từ giờ", value=time(0, 0, 0), step=60, key="time_start_time")
+        c3, c4 = st.columns(2)
+        end_date = c3.date_input("Đến ngày", key="time_end")
+        end_time = c4.time_input("Đến giờ", value=time(23, 59, 59), step=60, key="time_end_time")
+        start_str = f"{start_date:%Y-%m-%d} {start_time.strftime('%H:%M:%S')}"
+        end_str = f"{end_date:%Y-%m-%d} {end_time.strftime('%H:%M:%S')}"
+    else:
+        today = date.today()
+        first_this_month = today.replace(day=1)
+        last_prev_month = first_this_month - timedelta(days=1)
+        last_day_this_month = calendar.monthrange(today.year, today.month)[1]
+        ranges = {
+            "Hôm nay": (today, today),
+            "Hôm qua": (today - timedelta(days=1), today - timedelta(days=1)),
+            "7 ngày gần nhất": (today - timedelta(days=6), today),
+            "30 ngày gần nhất": (today - timedelta(days=29), today),
+            "Tháng này": (first_this_month, today.replace(day=last_day_this_month)),
+            "Tháng trước": (last_prev_month.replace(day=1), last_prev_month),
+        }
+        start_d, end_d = ranges[preset]
+        start_str = f"{start_d:%Y-%m-%d} 00:00:00"
+        end_str = f"{end_d:%Y-%m-%d} 23:59:59"
+    dtype = choice[1].get("data_type")
+    return [
+        {"ref": choice[0], "op": ">=", "value": start_str, "value2": None, "data_type": dtype},
+        {"ref": choice[0], "op": "<=", "value": end_str, "value2": None, "data_type": dtype},
+    ]
 
 
 def render(client):
@@ -167,9 +190,9 @@ def render(client):
                 op = st.selectbox("Toán tử", ops, key=f"op{i}")
                 value, value2 = _value_input(i, choice[1], op, lookups, client)
                 conditions.append({"ref": choice[0], "op": op, "value": value, "value2": value2, "data_type": choice[1].get("data_type")})
-        time_condition = _time_condition(all_columns)
-        if time_condition:
-            conditions.append(time_condition)
+        time_conditions = _time_condition(all_columns)
+        if time_conditions:
+            conditions.extend(time_conditions)
         group_choices = st.multiselect("GROUP BY", all_columns, format_func=lambda x: x[0], key="group_by_columns")
         having_count = st.number_input("Số điều kiện HAVING", 0, 10, 0, step=1)
         having_conditions = []
