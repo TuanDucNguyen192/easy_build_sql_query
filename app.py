@@ -3,12 +3,15 @@ from types import SimpleNamespace
 import streamlit as st
 from db.supabase_client import get_client
 import core.auth
+import core.sql_builder
+import db.ai_chat_repo
 
-# Reload core.auth để Streamlit Cloud không dùng cache module cũ trong bộ nhớ
-try:
-    importlib.reload(core.auth)
-except Exception:
-    pass
+# Reload các module không cache để Streamlit Cloud không dùng cache module cũ trong bộ nhớ
+for _mod in (core.auth, core.sql_builder, db.ai_chat_repo):
+    try:
+        importlib.reload(_mod)
+    except Exception:
+        pass
 
 try:
     from core.auth import current_profile, is_admin, auto_login
@@ -32,7 +35,13 @@ except ImportError:
         st.session_state.profile = {"id": None, "email": "admin@local", "role": "ADMIN"}
         return dummy
 
-from ui import page_query, page_insert, page_update, page_tables, page_lookups, page_history, page_in_list, page_erd
+from ui import page_query, page_insert, page_update, page_tables, page_lookups, page_history, page_in_list, page_erd, sidebar_ai
+
+for _ui_mod in (page_query, sidebar_ai):
+    try:
+        importlib.reload(_ui_mod)
+    except Exception:
+        pass
 
 st.set_page_config(page_title="Oracle Quick Query", page_icon="⚡", layout="wide")
 
@@ -61,7 +70,6 @@ with st.sidebar:
     st.write(f"**{st.session_state.profile.get('email', 'admin@local')}**")
     st.caption(f"Role: {st.session_state.profile.get('role', 'ADMIN')}")
     st.divider()
-    from ui import sidebar_ai
     sidebar_ai.render(client)
 
 tabs = ["Query", "Insert", "Update", "SQL IN-List", "🗺️ Sơ đồ bảng"] + (["Bảng & Cột", "Lookup"] if is_admin() else []) + ["Lịch sử"]

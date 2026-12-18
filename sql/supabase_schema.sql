@@ -50,6 +50,14 @@ notify pgrst, 'reload schema';
 create table if not exists public.app_settings (
   id bigserial primary key, key text unique, value text, updated_at timestamptz default now()
 );
+create table if not exists public.ai_chat_history (
+  id bigserial primary key,
+  title text not null,
+  messages_json jsonb not null default '[]'::jsonb,
+  created_by uuid,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
 insert into public.app_settings(key, value) values ('oracle_version', '19c') on conflict(key) do nothing;
 
 -- Tự tạo profile khi một người dùng được tạo trong Supabase Auth.
